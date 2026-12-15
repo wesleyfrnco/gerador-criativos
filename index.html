@@ -196,7 +196,7 @@ footer div{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--text
     </div>
     <div class="actions">
       <button type="submit" class="primary" id="gerar">Gerar sugestões</button>
-      <span class="hint">Leva cerca de 15 segundos.</span>
+      <span class="hint">As sugestões são geradas e aparecem aqui nesta página.</span>
     </div>
     <div class="loading" id="loading">Analisando o briefing e montando as variações</div>
     <div class="error" id="erro"></div>
@@ -218,7 +218,7 @@ footer div{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--text
 
 <script>
 // ===== CONFIGURAÇÃO =====
-// URL do seu Cloudflare Worker (proxy da Gemini API). Sem barra no final.
+// URL do Cloudflare Worker (fila de geração). Sem barra no final.
 const ENDPOINT = "https://gerador-criativos.insertlan.workers.dev";
 // ========================
 
@@ -275,7 +275,10 @@ form.addEventListener("submit", async (e)=>{
       body: JSON.stringify(briefing)
     });
     if(!r.ok) throw new Error("HTTP "+r.status);
-    const data = await r.json();
+    const criado = await r.json();
+    if(!criado.id) throw new Error("Resposta em formato inesperado.");
+    loading.textContent = "Pedido recebido. Gerando as sugestões, pode levar alguns minutos";
+    const data = await aguardarResultado(criado.id);
     if(!data.conceitos || !Array.isArray(data.conceitos)) throw new Error("Resposta em formato inesperado.");
     ultimoJson = data;
     render(data.conceitos, briefing.negocio);
@@ -287,6 +290,20 @@ form.addEventListener("submit", async (e)=>{
     loading.style.display = "none";
   }
 });
+
+
+async function aguardarResultado(id){
+  const limite = Date.now() + 10*60*1000;
+  while(Date.now() < limite){
+    await new Promise(res=>setTimeout(res, 10000));
+    const r = await fetch(ENDPOINT + "/status?id=" + encodeURIComponent(id));
+    if(!r.ok) continue;
+    const data = await r.json();
+    if(data.status === "pronto") return data;
+    if(data.status === "erro") throw new Error(data.error || "Erro na geração.");
+  }
+  throw new Error("Tempo de espera esgotado.");
+}
 
 function render(conceitos, negocio){
   const letras = ["A","B","C","D","E","F","G","H"];
